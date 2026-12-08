@@ -1,0 +1,19 @@
+{
+  "id": "/",
+  "name": "Native Build Studio",
+  "short_name": "Build Studio",
+  "description": "Manage native application builds and releases.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#17202c",
+  "theme_color": "#17202c",
+  "icons": [
+    {
+      "src": "/factory-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

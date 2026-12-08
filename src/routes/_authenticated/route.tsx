@@ -19,7 +19,7 @@ export const Route = createFileRoute("/_authenticated")({
 function AuthenticatedLayout() {
   const { user } = Route.useRouteContext() as { user: User };
   return (
-    <OrgProvider user={user}>
+    <OrgProvider key={user.id} user={user}>
       <OrgGate />
     </OrgProvider>
   );
@@ -49,7 +49,7 @@ function OrgGate() {
   }
 
   return (
-    <AppShell>
+    <AppShell key={currentOrgId}>
       <Outlet />
     </AppShell>
   );
