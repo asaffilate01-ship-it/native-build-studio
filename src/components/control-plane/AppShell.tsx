@@ -1,28 +1,49 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrg, roleLabels } from "@/hooks/useOrg";
 import { cn } from "@/lib/utils";
 
-const navItems = [
+const navGroups = [
+  { label: "Workspace", items: [
   { to: "/launchpad", label: "Launchpad", hint: "Set up, upload, check and run" },
   { to: "/portfolio", label: "Portfolio", hint: "Suites, role apps and IDs" },
   { to: "/planner", label: "App planner", hint: "Plan versions and approvals" },
-  { to: "/readiness", label: "Capacitor readiness", hint: "Pre-wrapper checklist" },
+  ] },
+  { label: "Prepare", items: [
+  { to: "/readiness", label: "App readiness", hint: "Pre-wrapper checklist" },
   { to: "/listing", label: "Store listing", hint: "Copy, declarations, artwork" },
+  ] },
+  { label: "Build & release", items: [
   { to: "/builds", label: "Build queue", hint: "Jobs, runners, artefacts" },
   { to: "/delivery", label: "Update delivery", hint: "Source mapping and Appflow" },
   { to: "/audit", label: "Audit", hint: "Who did what, and when" },
+  ] },
 ] as const;
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { memberships, currentOrg, currentOrgId, setCurrentOrgId, role, user } = useOrg();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const queryClient = useQueryClient();
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState(false);
 
   const signOut = async () => {
-    await supabase.auth.signOut();
-    void navigate({ to: "/auth" });
+    setSigningOut(true);
+    setSignOutError(false);
+    try {
+      const { error } = await supabase.auth.signOut();
+      if (error) throw error;
+      queryClient.clear();
+      await navigate({ to: "/auth", replace: true });
+    } catch {
+      setSignOutError(true);
+    } finally {
+      setSigningOut(false);
+    }
   };
 
   return (
@@ -34,7 +55,15 @@ export function AppShell({ children }: { children: ReactNode }) {
         Skip to content
       </a>
 
-      <aside className="border-b border-sidebar-border bg-sidebar lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto lg:border-b-0 lg:border-r">
+      <aside
+        className="sticky top-0 z-30 max-h-[100dvh] overflow-y-auto border-b border-sidebar-border bg-sidebar lg:h-screen lg:border-b-0 lg:border-r"
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && menuOpen) {
+            setMenuOpen(false);
+            menuButton.current?.focus();
+          }
+        }}
+      >
         <div className="flex items-center justify-between gap-3 px-5 py-4">
           <Link to="/portfolio" className="flex items-center gap-2.5">
             <span
@@ -44,13 +73,14 @@ export function AppShell({ children }: { children: ReactNode }) {
               NF
             </span>
             <span className="font-display text-sm font-semibold leading-tight text-sidebar-foreground">
-              Native Factory
+              Native Build Studio
               <span className="block text-xs font-normal text-muted-foreground">Control plane</span>
             </span>
           </Link>
           <button
             type="button"
-            className="rounded-md border border-sidebar-border px-3 py-1.5 text-sm lg:hidden"
+            ref={menuButton}
+            className="min-h-11 rounded-md border border-sidebar-border px-3 py-2 text-sm lg:hidden"
             aria-expanded={menuOpen}
             aria-controls="primary-navigation"
             onClick={() => setMenuOpen((v) => !v)}
@@ -84,16 +114,19 @@ export function AppShell({ children }: { children: ReactNode }) {
           ) : null}
 
           <nav id="primary-navigation" aria-label="Primary">
-            <ul className="space-y-1">
-              {navItems.map((item) => (
+            {navGroups.map((group) => (
+              <div key={group.label} className="mb-4">
+                <p className="mb-1 px-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{group.label}</p>
+                <ul className="space-y-1">
+              {group.items.map((item) => (
                 <li key={item.to}>
                   <Link
                     to={item.to}
                     onClick={() => setMenuOpen(false)}
-                    className="block rounded-md px-3 py-2 text-sm text-sidebar-foreground transition-colors hover:bg-sidebar-accent focus-visible:bg-sidebar-accent"
+                    className="block min-h-11 rounded-md px-3 py-2 text-sm text-sidebar-foreground transition-colors hover:bg-sidebar-accent focus-visible:bg-sidebar-accent"
                     activeProps={{
                       className:
-                        "block rounded-md px-3 py-2 text-sm bg-sidebar-accent text-sidebar-accent-foreground border-l-2 border-primary",
+                        "block min-h-11 rounded-md px-3 py-2 text-sm bg-sidebar-accent text-sidebar-accent-foreground border-l-2 border-primary",
                     }}
                   >
                     <span className="font-medium">{item.label}</span>
@@ -101,7 +134,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                   </Link>
                 </li>
               ))}
-            </ul>
+                </ul>
+              </div>
+            ))}
           </nav>
 
           <div className="mt-5 space-y-2 border-t border-sidebar-border px-3 pt-4">
@@ -115,15 +150,17 @@ export function AppShell({ children }: { children: ReactNode }) {
             <button
               type="button"
               onClick={signOut}
-              className="mt-1 w-full rounded-md border border-sidebar-border px-3 py-1.5 text-sm hover:bg-sidebar-accent"
+              disabled={signingOut}
+              className="mt-1 min-h-11 w-full rounded-md border border-sidebar-border px-3 py-2 text-sm hover:bg-sidebar-accent disabled:opacity-60"
             >
-              Sign out
+              {signingOut ? "Signing out…" : "Sign out"}
             </button>
+            {signOutError ? <p role="alert" className="text-sm text-destructive">Sign-out could not be completed. Please try again.</p> : null}
           </div>
         </div>
       </aside>
 
-      <main id="main" className="min-w-0 px-4 py-6 sm:px-8 sm:py-10">
+      <main id="main" tabIndex={-1} className="min-w-0 px-4 py-6 sm:px-8 sm:py-10">
         <div className="mx-auto flex max-w-6xl flex-col gap-6">{children}</div>
       </main>
     </div>

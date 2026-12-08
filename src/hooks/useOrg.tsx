@@ -38,6 +38,7 @@ export function OrgProvider({ user, children }: { user: User | null; children: R
       const { data, error } = await supabase
         .from("organisation_members")
         .select("org_id, role, organisations(id, name, slug)")
+        .eq("user_id", user!.id)
         .order("created_at", { ascending: true });
       if (error) throw new Error(error.message);
       return (data ?? []) as unknown as Membership[];
@@ -47,15 +48,28 @@ export function OrgProvider({ user, children }: { user: User | null; children: R
   const memberships = useMemo(() => data ?? [], [data]);
 
   useEffect(() => {
-    if (!memberships.length) return;
-    const stored = typeof window !== "undefined" ? window.localStorage.getItem(STORAGE_KEY) : null;
+    if (!memberships.length) {
+      setOrgId(null);
+      return;
+    }
+    let stored: string | null = null;
+    try {
+      stored = window.localStorage.getItem(STORAGE_KEY);
+    } catch {
+      // Storage may be blocked; membership validation still applies.
+    }
     const valid = memberships.find((m) => m.org_id === stored);
-    setOrgId((prev) => prev ?? valid?.org_id ?? memberships[0]!.org_id);
+    setOrgId((prev) => memberships.some((m) => m.org_id === prev) ? prev : valid?.org_id ?? memberships[0]!.org_id);
   }, [memberships]);
 
   const setCurrentOrgId = (id: string) => {
+    if (!memberships.some((m) => m.org_id === id)) return;
     setOrgId(id);
-    if (typeof window !== "undefined") window.localStorage.setItem(STORAGE_KEY, id);
+    try {
+      window.localStorage.setItem(STORAGE_KEY, id);
+    } catch {
+      // A storage failure must not prevent switching organisations.
+    }
   };
 
   const currentOrg = memberships.find((m) => m.org_id === currentOrgId) ?? null;
@@ -63,7 +77,7 @@ export function OrgProvider({ user, children }: { user: User | null; children: R
   const value: OrgContextValue = {
     user,
     memberships,
-    currentOrgId,
+    currentOrgId: currentOrg?.org_id ?? null,
     currentOrg,
     role: currentOrg?.role ?? null,
     setCurrentOrgId,
