@@ -37,6 +37,8 @@ class ExpoTests(unittest.TestCase):
         save_build_evidence(json.dumps([self.record()]), self.root, "android", True)
         evidence = (self.root / "eas-builds.json").read_text()
         self.assertNotIn("private_field", evidence)
+        self.assertNotIn("https://example.test/app.aab", evidence)
+        self.assertTrue(json.loads(evidence)["builds"][0]["artifact_confirmed"])
         self.assertIn("requested_not_verified", evidence)
         self.assertIn("build-123", evidence)
 
@@ -46,6 +48,7 @@ class ExpoTests(unittest.TestCase):
             ([self.record(status="ERRORED")], "android"),
             ([self.record()], "all"), ([self.record(), self.record()], "all"),
             ([{**self.record(), "artifacts": {}}], "android"),
+            ([{**self.record(), "artifacts": "invalid"}], "android"),
         ]:
             with self.subTest(records=records), self.assertRaises(ConfigError):
                 save_build_evidence(json.dumps(records), self.root, platform, False)

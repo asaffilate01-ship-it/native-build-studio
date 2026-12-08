@@ -56,8 +56,8 @@ Dynamic configs retain control over their own assets and build numbering.
 EAS builds now wait for completion. Every requested platform must return a
 `FINISHED` build, ID and binary URL before the job succeeds. Selected evidence
 is saved to `.factory/work/<slug>/artifacts/eas-builds.json` and uploaded as a
-GitHub workflow artifact. Resolved configuration and full provider responses
-are not uploaded. Submission requests are recorded separately and must be
+GitHub workflow artifact. Resolved configuration, binary download URLs and full provider responses
+are not uploaded; retrieve binaries through the authorised EAS account. Submission requests are recorded separately and must be
 checked in EAS; build success is not app-store approval. A timeout or failed
 workflow is not proof that the remote build was cancelled: inspect EAS before
 retrying to avoid duplicate builds.

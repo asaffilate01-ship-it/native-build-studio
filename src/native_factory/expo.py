@@ -40,11 +40,18 @@ def save_build_evidence(raw: str, directory: Path, platform: Platform, submit: b
         not isinstance(record, dict) for record in records
     ):
         raise ConfigError("EAS returned no build records; completion is unverified")
-    # Keep only delivery evidence, never the full provider response or resolved config.
-    builds = [{
-        "id": item.get("id"), "platform": item.get("platform"), "status": item.get("status"),
-        "artifact_url": (item.get("artifacts") or {}).get("buildUrl"),
-    } for item in records]
+    # Binary URLs can grant access to unreleased builds. Never persist them
+    # in GitHub artifacts, particularly when the factory repository is public.
+    builds = []
+    for item in records:
+        artifacts = item.get("artifacts")
+        url = artifacts.get("buildUrl") if isinstance(artifacts, dict) else None
+        builds.append({
+            "id": item.get("id"),
+            "platform": item.get("platform"),
+            "status": item.get("status"),
+            "artifact_confirmed": isinstance(url, str) and url.startswith("https://"),
+        })
     directory.mkdir(parents=True, exist_ok=True)
     (directory / "eas-builds.json").write_text(json.dumps({
         "builds": builds,
@@ -53,7 +60,7 @@ def save_build_evidence(raw: str, directory: Path, platform: Platform, submit: b
     expected = {"IOS", "ANDROID"} if platform == "all" else {platform.upper()}
     actual = [item["platform"] for item in builds]
     if len(actual) != len(expected) or set(actual) != expected or any(
-        item["status"] != "FINISHED" or not item["id"] or not item["artifact_url"]
+        item["status"] != "FINISHED" or not item["id"] or not item["artifact_confirmed"]
         for item in builds
     ):
         raise ConfigError("EAS has not confirmed a finished binary for every requested platform")
