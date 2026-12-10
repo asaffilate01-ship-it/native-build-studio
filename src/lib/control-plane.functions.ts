@@ -15,12 +15,29 @@ function githubSettings() {
   const token = process.env.FACTORY_GITHUB_TOKEN?.trim();
   const repository = process.env.FACTORY_GITHUB_REPOSITORY?.trim();
   const ref = process.env.FACTORY_GITHUB_REF?.trim() || "main";
+  if (ref !== "main") throw new Error("Hosted builds require the factory main branch.");
   if (!token || !repository || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository)) {
     throw new Error(
       "The build bridge is not configured. Set FACTORY_GITHUB_TOKEN and FACTORY_GITHUB_REPOSITORY as server-only secrets.",
     );
   }
   return { token, repository, ref };
+}
+
+async function requirePrivateFactory(promotion: boolean) {
+  if (process.env.FACTORY_HOSTED_BUILDS_ENABLED !== "true" ||
+      (promotion && process.env.FACTORY_PROMOTION_ENABLED !== "true")) {
+    throw new Error("Hosted builds or production promotion are disabled pending infrastructure verification.");
+  }
+  const { token, repository } = githubSettings();
+  const response = await fetch(`https://api.github.com/repos/${repository}`, {
+    headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(15000),
+    redirect: "error",
+  });
+  if (!response.ok) throw new Error("Unable to verify private factory repository.");
+  const metadata: { private?: boolean } = await response.json();
+  if (metadata.private !== true) throw new Error("Hosted builds require a private factory repository.");
 }
 
 async function dispatchWorkflow(workflow: string, inputs: Record<string, string>) {
@@ -39,8 +56,7 @@ async function dispatchWorkflow(workflow: string, inputs: Record<string, string>
     },
   );
   if (!response.ok) {
-    const detail = (await response.text()).slice(0, 500);
-    throw new Error(`GitHub workflow dispatch failed (${response.status}): ${detail}`);
+    throw new Error(`GitHub workflow dispatch failed (${response.status}). Check the scoped connection and workflow.`);
   }
   return `https://github.com/${repository}/actions`;
 }
@@ -55,8 +71,8 @@ export const queueBuild = createServerFn({ method: "POST" })
   .validator((input: QueueBuildInput) => {
     if (!input?.appId) throw new Error("An app must be selected.");
     if (!["ios", "android", "all"].includes(input.platform)) throw new Error("Invalid platform.");
-    if (input.sourceSha && !/^[0-9a-fA-F]{7,40}$/.test(input.sourceSha.trim())) {
-      throw new Error("Commit SHA must contain 7–40 hexadecimal characters.");
+    if (!input.sourceSha || !/^[0-9a-fA-F]{40}$/.test(input.sourceSha.trim())) {
+      throw new Error("Enter the full 40-character approved source commit SHA.");
     }
     return input;
   })
@@ -83,6 +99,8 @@ export const queueBuild = createServerFn({ method: "POST" })
     if (!role || !["owner", "release_owner"].includes(role)) {
       throw new Error("Only an owner or release owner may queue builds.");
     }
+
+    await requirePrivateFactory(false);
 
     const { data: job, error } = await supabase
       .from("native_build_jobs")
@@ -157,7 +175,7 @@ export const submitTestedBuild = createServerFn({ method: "POST" })
     if (!Number.isInteger(input.testedBuildNumber) || input.testedBuildNumber < 1) {
       throw new Error("Enter the exact positive TestFlight build number or Play version code.");
     }
-    if (!/^[0-9a-fA-F]{7,40}$/.test(input.sourceSha.trim())) {
+    if (!/^[0-9a-fA-F]{40}$/.test(input.sourceSha.trim())) {
       throw new Error("Enter the tested source commit SHA.");
     }
     if (input.qaNotes.trim().length < 20) {
@@ -188,6 +206,8 @@ export const submitTestedBuild = createServerFn({ method: "POST" })
     if (data.confirmation.trim() !== `SUBMIT ${app.slug}`) {
       throw new Error(`Confirmation must be exactly: SUBMIT ${app.slug}`);
     }
+
+    await requirePrivateFactory(true);
 
     const { data: approval, error: approvalError } = await supabase
       .from("native_release_approvals")

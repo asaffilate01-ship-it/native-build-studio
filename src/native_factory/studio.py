@@ -474,13 +474,20 @@ class StudioServices:
     def trigger_build(
         self, slug: str, platform: str, submit: bool, upload_metadata: bool = False
     ) -> None:
-        self.get_app(slug)
+        app = self.get_app(slug)
         if platform not in ("ios", "android", "all"):
             raise StudioError("Invalid platform")
         repository = self._validate_repo(
             request.json.get("factory_repo", "") or self.settings().get("factory_repo", "")
         )
         self.save_settings(factory_repo=repository)
+        from urllib.parse import quote
+
+        source = self._source_repository(app)
+        ref = quote(app.source.ref, safe="")
+        sha = self._gh(["api", f"repos/{source}/commits/{ref}", "--jq", ".sha"]).stdout.strip()
+        if not re.fullmatch(r"[0-9a-fA-F]{40}", sha):
+            raise StudioError("Unable to resolve the exact source commit")
         self._gh(
             [
                 "workflow",
@@ -496,6 +503,8 @@ class StudioServices:
                 f"submit={'true' if submit else 'false'}",
                 "--field",
                 f"metadata={'true' if upload_metadata else 'false'}",
+                "--field",
+                f"source_sha={sha}",
             ]
         )
 
