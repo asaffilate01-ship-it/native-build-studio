@@ -17,11 +17,11 @@ from flask import Flask, Response, jsonify, request, send_from_directory
 from werkzeug.datastructures import FileStorage
 from werkzeug.exceptions import HTTPException
 
+from .ai_providers import provider_status
 from .config import load_config
 from .control_plane import SupabaseControlPlane
 from .models import CAPABILITIES, App, ConfigError
 from .onboarding import onboard_capacitor_app
-from .ai_providers import provider_status
 from .planner import write_plan_pack
 from .readiness import app_readiness
 from .submission import (
