@@ -9,12 +9,12 @@ from pathlib import Path
 
 from .config import load_config
 from .factory import NativeFactory
+from .hosted_safety import verify_hosted_source
 from .models import ConfigError
 from .onboarding import onboard_capacitor_app
 from .process import ProcessRunner
 from .readiness import app_readiness, has_failures, render_checks, toolchain_doctor
 from .source_inspection import inspect_source
-from .hosted_safety import verify_hosted_source
 from .submission import generate_store_package, write_capacitor_brief
 
 

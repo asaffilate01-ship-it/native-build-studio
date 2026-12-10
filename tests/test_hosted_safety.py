@@ -34,8 +34,10 @@ class HostedSafetyTests(unittest.TestCase):
                 canonical_repository(repo)
 
     def test_restricted_process_does_not_inherit_credentials(self):
-        with patch.dict(os.environ, {"APPLE_PRIVATE_KEY_B64": "secret", "SUPABASE_SERVICE_ROLE_KEY": "secret",
-                                    "EXPO_TOKEN": "secret", "PATH": "/bin"}, clear=True):
-            with patch("native_factory.process.subprocess.run") as run:
-                ProcessRunner().run(["example"], cwd=Path("."), restricted=True, env={"ROLE": "driver"})
-                self.assertEqual(run.call_args.kwargs["env"], {"PATH": "/bin", "ROLE": "driver"})
+        with (
+            patch.dict(os.environ, {"APPLE_PRIVATE_KEY_B64": "secret", "SUPABASE_SERVICE_ROLE_KEY": "secret",
+                                    "EXPO_TOKEN": "secret", "PATH": "/bin"}, clear=True),
+            patch("native_factory.process.subprocess.run") as run,
+        ):
+            ProcessRunner().run(["example"], cwd=Path("."), restricted=True, env={"ROLE": "driver"})
+            self.assertEqual(run.call_args.kwargs["env"], {"PATH": "/bin", "ROLE": "driver"})
