@@ -12,12 +12,12 @@ const navGroups = [
   { to: "/planner", label: "App planner", hint: "Plan versions and approvals" },
   ] },
   { label: "Prepare", items: [
-  { to: "/readiness", label: "App readiness", hint: "Pre-wrapper checklist" },
+  { to: "/readiness", label: "Readiness & QA", hint: "Device and release checks" },
   { to: "/listing", label: "Store listing", hint: "Copy, declarations, artwork" },
   ] },
   { label: "Build & release", items: [
   { to: "/builds", label: "Build queue", hint: "Jobs, runners, artefacts" },
-  { to: "/delivery", label: "Update delivery", hint: "Source mapping and Appflow" },
+  { to: "/delivery", label: "Connections & delivery", hint: "Source inspection and mapping" },
   { to: "/audit", label: "Audit", hint: "Who did what, and when" },
   ] },
 ] as const;

@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useApps } from "@/hooks/useApps";
-import { useOrg } from "@/hooks/useOrg";
+import { canEditApps, useOrg } from "@/hooks/useOrg";
+import { createReadinessEvidence } from "@/lib/engineering";
 import { AppPicker } from "@/components/control-plane/AppPicker";
 import {
   EmptyState,
@@ -46,6 +47,13 @@ const template = [
   { key: "capabilities", label: "Native capabilities confirmed (camera, files, push)", category: "Native" },
   { key: "permissions", label: "Permission prompts include clear purpose strings", category: "Native" },
   { key: "icons", label: "Icons and launch screens supplied at required sizes", category: "Native" },
+  { key: "ios-device", label: "Real iOS device: install, launch and critical journey", category: "Device QA" },
+  { key: "android-device", label: "Real Android device: install, launch and critical journey", category: "Device QA" },
+  { key: "tablet-device", label: "Tablet portrait and landscape critical journeys", category: "Device QA" },
+  { key: "pwa-install", label: "PWA installation, update and offline fallback checked", category: "Device QA" },
+  { key: "desktop-keyboard", label: "Desktop keyboard and screen-reader journey checked", category: "Device QA" },
+  { key: "tenant-negative", label: "Unauthorised cross-tenant operations rejected", category: "Security QA" },
+  { key: "verified-delivery", label: "Exact tested binary and store upload evidence recorded", category: "Release QA" },
 ] as const;
 
 const states = ["pending", "in_progress", "done", "not_applicable"] as const;
@@ -57,13 +65,14 @@ const stateLabels: Record<string, string> = {
 };
 
 function ReadinessPage() {
-  const { currentOrgId } = useOrg();
+  const { currentOrgId, role } = useOrg();
+  const editable = canEditApps(role);
   const queryClient = useQueryClient();
   const { data: apps = [], isLoading: appsLoading } = useApps(currentOrgId);
   const [appId, setAppId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!appId && apps.length) setAppId(apps[0]!.id);
+    if (!apps.some((app) => app.id === appId)) setAppId(apps[0]?.id ?? null);
   }, [apps, appId]);
 
   const { data: checks, isLoading, error, refetch } = useQuery({
@@ -74,6 +83,7 @@ function ReadinessPage() {
         .from("readiness_checks")
         .select("*")
         .eq("app_id", appId!)
+        .eq("org_id", currentOrgId!)
         .order("category", { ascending: true });
       if (error) throw new Error(error.message);
       return data ?? [];
@@ -89,7 +99,8 @@ function ReadinessPage() {
         label: item.label,
         category: item.category,
       }));
-      const { error } = await supabase.from("readiness_checks").upsert(rows, { onConflict: "app_id,check_key" });
+      if (!editable || !appId || !currentOrgId) throw new Error("Select an authorised app.");
+      const { error } = await supabase.from("readiness_checks").upsert(rows, { onConflict: "app_id,check_key", ignoreDuplicates: true });
       if (error) throw new Error(error.message);
     },
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["readiness", appId] }),
@@ -97,7 +108,8 @@ function ReadinessPage() {
 
   const update = useMutation({
     mutationFn: async ({ id, patch }: { id: string; patch: { state?: string; notes?: string } }) => {
-      const { error } = await supabase.from("readiness_checks").update(patch).eq("id", id);
+      if (!editable || !appId || !currentOrgId) throw new Error("Select an authorised app.");
+      const { error } = await supabase.from("readiness_checks").update(patch).eq("id", id).eq("app_id", appId).eq("org_id", currentOrgId);
       if (error) throw new Error(error.message);
     },
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["readiness", appId] }),
@@ -118,24 +130,25 @@ function ReadinessPage() {
   return (
     <>
       <PageHeader
-        title="Capacitor readiness"
-        description="Confirm the web build behaves like a native app before the factory generates native projects. Every item is a human judgement recorded against the role app."
-        actions={
+        title="Readiness & device QA"
+        description="Track operator-recorded phone, tablet, desktop, PWA, security and release checks. Checklist completion is not independent device or store verification."
+        actions={editable ? (
           <button
             type="button"
             onClick={() => seed.mutate()}
-            disabled={seed.isPending}
+            disabled={seed.isPending || !appId}
             className="rounded-md border border-border px-3 py-2 text-sm hover:bg-accent disabled:opacity-60"
           >
             {checks?.length ? "Restore missing items" : "Create checklist"}
           </button>
-        }
+        ) : null}
       />
 
       <AppPicker apps={apps} value={appId} onChange={setAppId} />
 
       {isLoading ? <LoadingState /> : null}
       {error ? <ErrorState message={(error as Error).message} onRetry={() => void refetch()} /> : null}
+      {seed.error || update.error ? <p role="alert" className="text-sm text-destructive">{seed.error?.message || update.error?.message}</p> : null}
 
       {!isLoading && !(checks ?? []).length ? (
         <EmptyState
@@ -147,8 +160,18 @@ function ReadinessPage() {
       {(checks ?? []).length ? (
         <>
           <p className="text-sm text-muted-foreground">
-            {done} of {checks!.length} items cleared.
+            {done} of {checks!.length} recorded items cleared. Use Restore missing items to add the latest standard checklist.
           </p>
+          <button type="button" disabled={Boolean(error) || isLoading} onClick={() => {
+            const app = apps.find((item) => item.id === appId);
+            if (!app || !checks?.length) return;
+            const evidence = createReadinessEvidence(app, checks, new Date().toISOString());
+            const url = URL.createObjectURL(new Blob([JSON.stringify(evidence, null, 2)], { type: "application/json" }));
+            const link = document.createElement("a");
+            link.href = url; link.download = `${app.slug}-readiness-evidence.json`; link.click();
+            window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+          }} className="min-h-11 self-start rounded-md border border-border px-3 text-sm">Export readiness evidence (JSON)</button>
+          <p className="text-xs text-muted-foreground">For private Dokuvera handoff or internal records. Excludes notes and credentials; no external upload occurs.</p>
           <div className="space-y-2">
             {checks!.map((check) => (
               <article key={check.id} className="panel flex flex-col gap-3 p-4 sm:flex-row sm:items-start">
@@ -156,6 +179,8 @@ function ReadinessPage() {
                   <p className="text-xs uppercase tracking-wide text-muted-foreground">{check.category}</p>
                   <p className="font-medium">{check.label}</p>
                   <input
+                    disabled={!editable || update.isPending}
+                    aria-label={`Evidence notes for ${check.label}`}
                     defaultValue={check.notes}
                     onBlur={(event) =>
                       event.target.value !== check.notes &&
@@ -172,6 +197,7 @@ function ReadinessPage() {
                   </label>
                   <select
                     id={`state-${check.id}`}
+                    disabled={!editable || update.isPending}
                     value={check.state}
                     onChange={(event) => update.mutate({ id: check.id, patch: { state: event.target.value } })}
                     className="rounded-md border border-input bg-background px-2.5 py-1.5 text-sm"

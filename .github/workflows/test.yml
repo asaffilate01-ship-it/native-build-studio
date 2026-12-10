@@ -27,6 +27,7 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run build
       - run: node --test scripts/test-pwa.mjs
+      - run: node --experimental-strip-types --test scripts/test-engineering.mjs
 
   portfolio-ui:
     runs-on: ubuntu-latest

@@ -16,6 +16,7 @@ import {
   statusTone,
 } from "@/components/control-plane/primitives";
 import { decidePlan } from "@/lib/control-plane.functions";
+import { agentTasks, createAgentBrief, type AgentTask } from "@/lib/engineering";
 
 export const Route = createFileRoute("/_authenticated/planner")({
   head: () => ({
@@ -39,6 +40,7 @@ function PlannerPage() {
   const { data: apps = [], isLoading: appsLoading } = useApps(currentOrgId);
   const [appId, setAppId] = useState<string | null>(null);
   const [prompt, setPrompt] = useState("");
+  const [agentTask, setAgentTask] = useState<AgentTask>("architecture");
   const [planMarkdown, setPlanMarkdown] = useState("");
   const [confirmations, setConfirmations] = useState("");
   const [actionError, setActionError] = useState<string | null>(null);
@@ -122,7 +124,22 @@ function PlannerPage() {
         description="Capture product context, store the drafted plan and track the items a human must confirm. Drafting assistance is advisory only — approval is always a named human decision."
       />
 
-      <AppPicker apps={apps} value={appId} onChange={setAppId} />
+      <AppPicker apps={apps} value={appId} onChange={(id) => { setAppId(id); setPrompt(""); setPlanMarkdown(""); setConfirmations(""); setActionError(null); }} />
+      <section className="panel space-y-3 p-4 sm:p-5">
+        <h2 className="text-lg font-semibold">AI engineering workspace</h2>
+        <p className="text-sm text-muted-foreground">Generate a scoped advisory brief for your chosen LLM or MCP workflow. No provider is contacted and no agent executes a tool.</p>
+        <Field label="Specialist task">
+          <select value={agentTask} onChange={(event) => setAgentTask(event.target.value as AgentTask)} className="min-h-11 rounded-md border border-input bg-background px-3 text-sm">
+            {Object.keys(agentTasks).map((task) => <option key={task} value={task}>{task}</option>)}
+          </select>
+        </Field>
+        <p className="text-sm">{agentTasks[agentTask]}</p>
+        <button type="button" disabled={!appId || Boolean(prompt.trim())} onClick={() => {
+          const app = apps.find((item) => item.id === appId);
+          if (app) setPrompt(createAgentBrief(agentTask, app));
+        }} className="min-h-11 rounded-md border border-border px-3 text-sm disabled:opacity-50">Insert advisory brief into empty prompt</button>
+        {prompt.trim() ? <p className="text-xs text-muted-foreground">Clear the prompt below before inserting another brief.</p> : null}
+      </section>
 
       <form
         className="panel space-y-4 p-5"
