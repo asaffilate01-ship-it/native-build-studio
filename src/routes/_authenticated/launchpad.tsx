@@ -1185,7 +1185,7 @@ function PreflightPanel({
             </p>
           </div>
           <StatusPill tone={ready ? "success" : "warning"}>
-            {ready ? "Ready to build" : `${score.total - score.done} blockers`}
+            {ready ? "Setup complete" : `${score.total - score.done} blockers`}
           </StatusPill>
         </div>
         <ul className="mt-5 divide-y divide-border rounded-md border border-border">
@@ -1227,8 +1227,9 @@ function PreflightPanel({
               <option value="ios">iOS only</option>
             </select>
           </Field>
-          <Field label="Exact commit SHA" hint="Optional. Blank builds the configured branch head.">
+          <Field label="Approved commit SHA" hint="Required: full 40-character approved source commit.">
             <input
+              maxLength={40}
               value={sha}
               onChange={(event) => setSha(event.target.value)}
               className="rounded-md border border-input bg-background px-3 py-2 font-mono text-sm"
@@ -1249,7 +1250,7 @@ function PreflightPanel({
         ) : null}
         <button
           type="button"
-          disabled={!ready || !canRun || run.isPending}
+          disabled={!ready || !canRun || run.isPending || !/^[0-9a-fA-F]{40}$/.test(sha.trim())}
           onClick={() => run.mutate()}
           className="mt-5 w-full rounded-md bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-40"
         >

@@ -147,7 +147,7 @@ class NativeFactory:
                 )
 
     def _build_web(self, app: App, source_dir: Path) -> Path:
-        self.runner.run(app.source.install_command, cwd=source_dir, shell=True)
+        self.runner.run(app.source.install_command, cwd=source_dir, shell=True, restricted=True)
         role_env = {
             "FACTORY_APP_SLUG": app.slug,
             "FACTORY_SUITE": app.suite,
@@ -162,6 +162,7 @@ class NativeFactory:
             cwd=source_dir,
             env=role_env,
             shell=True,
+            restricted=True,
         )
         web_dir = source_dir / app.source.web_dir
         if not self.runner.dry_run and not web_dir.is_dir():
@@ -500,7 +501,7 @@ class NativeFactory:
             evidence = root / "artifacts" / "eas-builds.json"
             evidence.unlink(missing_ok=True)
             require_engine(source_dir, "expo")
-        self.runner.run(app.source.install_command, cwd=source_dir, shell=True)
+        self.runner.run(app.source.install_command, cwd=source_dir, shell=True, restricted=True)
         if not self.runner.dry_run:
             app_json = source_dir / "app.config.json"
             if not app_json.is_file():
@@ -530,7 +531,7 @@ class NativeFactory:
             expo["splash"] = {"image": "./.factory-assets/splash.png", "resizeMode": "contain"}
             app_json.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
         resolved = self.runner.run(
-            ["npx", "expo", "config", "--json"], cwd=source_dir, capture=True,
+            ["npx", "expo", "config", "--json"], cwd=source_dir, capture=True, restricted=True,
         )
         if not self.runner.dry_run:
             validate_resolved_config(resolved, app, platform)

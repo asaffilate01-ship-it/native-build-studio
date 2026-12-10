@@ -43,6 +43,7 @@ function BuildsPage() {
   const [appId, setAppId] = useState<string | null>(null);
   const [platform, setPlatform] = useState<"ios" | "android" | "all">("android");
   const [commitSha, setCommitSha] = useState("");
+  const [releaseSha, setReleaseSha] = useState("");
   const [releasePlatform, setReleasePlatform] = useState<"ios" | "android">("android");
   const [testedBuildNumber, setTestedBuildNumber] = useState("");
   const [qaNotes, setQaNotes] = useState("");
@@ -119,7 +120,7 @@ function BuildsPage() {
           appId: appId!,
           platform: releasePlatform,
           testedBuildNumber: Number(testedBuildNumber),
-          sourceSha: commitSha.trim(),
+          sourceSha: releaseSha.trim(),
           qaNotes: qaNotes.trim(),
           confirmation,
         },
@@ -128,6 +129,7 @@ function BuildsPage() {
     onSuccess: () => {
       setActionError(null);
       setTestedBuildNumber("");
+      setReleaseSha("");
       setQaNotes("");
       setConfirmation("");
       void queryClient.invalidateQueries({ queryKey: ["release-approvals", appId] });
@@ -155,7 +157,8 @@ function BuildsPage() {
         description="Android builds first, then iOS on hosted macOS. Signing material never touches the browser — the queue only records intent and the runner reads protected secrets."
       />
 
-      <AppPicker apps={apps} value={appId} onChange={setAppId} />
+      <AppPicker apps={apps} value={appId} onChange={(id) => { setAppId(id); setCommitSha(""); setReleaseSha(""); setTestedBuildNumber(""); setQaNotes(""); setConfirmation(""); setActionError(null); }} />
+      <p className="panel p-4 text-sm text-muted-foreground">Hosted builds require a private factory, approved source commit and operator-enabled trusted infrastructure. Production submission is separately disabled by default.</p>
 
       {actionError ? (
         <p className="panel border-destructive/40 p-4 text-sm text-destructive" role="alert">
@@ -184,8 +187,11 @@ function BuildsPage() {
                 <option value="all">Both</option>
               </select>
             </Field>
-            <Field label="Commit SHA" hint="Optional; defaults to the branch head.">
+            <Field label="Approved commit SHA" hint="Full 40-character SHA; hosted builds are gated.">
               <input
+                required
+                maxLength={40}
+                pattern="[0-9a-fA-F]{40}"
                 value={commitSha}
                 onChange={(event) => setCommitSha(event.target.value)}
                 className="rounded-md border border-input bg-background px-3 py-2 font-mono text-sm"
@@ -245,8 +251,10 @@ function BuildsPage() {
             <Field label="Tested commit SHA" hint="Use the SHA shown on the internal build.">
               <input
                 required
-                value={commitSha}
-                onChange={(event) => setCommitSha(event.target.value)}
+                maxLength={40}
+                pattern="[0-9a-fA-F]{40}"
+                value={releaseSha}
+                onChange={(event) => setReleaseSha(event.target.value)}
                 className="rounded-md border border-input bg-background px-3 py-2 font-mono text-sm"
               />
             </Field>

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -13,6 +14,7 @@ from .onboarding import onboard_capacitor_app
 from .process import ProcessRunner
 from .readiness import app_readiness, has_failures, render_checks, toolchain_doctor
 from .source_inspection import inspect_source
+from .hosted_safety import verify_hosted_source
 from .submission import generate_store_package, write_capacitor_brief
 
 
@@ -51,6 +53,9 @@ def parser() -> argparse.ArgumentParser:
     )
     hydrate.add_argument("slug")
     hydrate.add_argument("--output", type=Path, default=Path("config/apps.runtime.yml"))
+    hosted = sub.add_parser("verify-hosted-source", help="Verify operator-approved source and commit")
+    hosted.add_argument("slug")
+    hosted.add_argument("--sha", required=True)
     metadata = sub.add_parser("metadata", help="Print machine-readable app metadata")
     metadata.add_argument("slug")
     plan = sub.add_parser("plan", help="Print commands without changing files or building")
@@ -129,6 +134,11 @@ def main(argv: list[str] | None = None) -> int:
         config = load_config(args.config)
         if args.command == "validate":
             print(f"Valid: {len(config.apps)} apps; bundle and package IDs are unique")
+            return 0
+        if args.command == "verify-hosted-source":
+            app = config.get_app(args.slug)
+            verify_hosted_source(app.source.repo, args.sha, os.getenv("FACTORY_APPROVED_SOURCE", ""))
+            print("Approved source verified")
             return 0
         if args.command == "metadata":
             app = config.get_app(args.slug)
