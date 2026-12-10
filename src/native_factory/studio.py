@@ -17,6 +17,7 @@ from flask import Flask, Response, jsonify, request, send_from_directory
 from werkzeug.datastructures import FileStorage
 from werkzeug.exceptions import HTTPException
 
+from .ai_providers import provider_status
 from .config import load_config
 from .control_plane import SupabaseControlPlane
 from .models import CAPABILITIES, App, ConfigError
@@ -229,12 +230,13 @@ class StudioServices:
     @staticmethod
     def control_plane_status() -> dict[str, Any]:
         configured = SupabaseControlPlane.from_environment() is not None
+        ai = provider_status()
         return {
             "configured": configured,
             "url": os.getenv("SUPABASE_URL", "") if configured else "",
-            "openai_configured": bool(
-                os.getenv("OPENAI_API_KEY") and os.getenv("OPENAI_MODEL")
-            ),
+            "ai_configured": ai["configured"],
+            "ai_provider": ai["provider"],
+            "openai_configured": ai["configured"] and ai["provider"] == "openai",
         }
 
     def sync_control_plane(self) -> int:
@@ -821,7 +823,7 @@ def create_studio_app(config_path: Path) -> Flask:
     def plan(slug: str):
         payload = request.get_json(silent=True) or {}
         result = services.create_plan(
-            slug, str(payload.get("goals", "")), bool(payload.get("call_ai", False))
+            slug, str(payload.get("goals", "")), payload.get("call_ai") is True
         )
         return jsonify({"ok": True, **result})
 
