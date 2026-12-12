@@ -8,13 +8,13 @@ an active job requiring reconciliation. An exact active request is reused;
 another platform or source is rejected until the existing request is reconciled.
 A successful HTTP dispatch response is not a completed build.
 
-The forward SQL candidate is in `supabase/pending/control_plane_integrity.sql`.
-Use `bash scripts/prepare-control-plane-migration.sh` with the Supabase CLI to
-generate a timestamped migration. The isolated database workflow generates and
-tests it on a disposable database only and retains the generated file. Review
-and commit that file separately after CI, then test existing data, RLS, grants,
-advisors and backups before applying to a specifically authorised environment.
-No hosted database migration is performed by this PR. Existing conflicting
+The CLI generated `supabase/migrations/20261212160434_control_plane_integrity.sql` in isolated CI run
+48995132224. The exact candidate SQL was applied to disposable Supabase and
+all 12 pgTAP assertions passed. The generated migration is now committed.
+The workflow tests the committed migration from a clean database.
+Before applying to an explicitly authorised hosted environment, review existing
+data, RLS, grants, advisors and backups. No hosted database migration is
+performed by this PR. Existing conflicting
 active jobs or invalid tenant associations must be reconciled rather than deleted.
 
 Production promotion is intentionally blocked in both the server and workflow

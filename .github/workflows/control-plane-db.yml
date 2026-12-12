@@ -16,10 +16,8 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: 2.79.0
-      - name: Generate forward migration using CLI
-        run: |
-          supabase migration new --help
-          bash scripts/prepare-control-plane-migration.sh
+      - name: Verify the committed forward migration
+        run: test -s supabase/migrations/20261212160434_control_plane_integrity.sql
       - name: Start disposable local Supabase and run database tests
         run: |
           supabase start --help
