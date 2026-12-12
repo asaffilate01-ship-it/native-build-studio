@@ -200,6 +200,13 @@ For iOS, initialize Fastlane Match once per Apple developer team and keep CI in
 `MATCH_READONLY=true` after certificates/profiles exist. The Apple private API
 key can only be downloaded once, so retain an encrypted recovery copy.
 
+## Hosted build safety gates
+
+Hosted workflows now fail closed on public repositories and require main, a full
+source commit, an explicit trusted-runner acknowledgement, and an operator-owned
+per-app `FACTORY_APPROVED_SOURCE` (`owner/repository@40-character-sha`). Do not
+activate before reviewing [the deployment gates](docs/HOSTED_SAFETY.md).
+
 ## Mac mini runner
 
 For a portfolio dominated by Lovable/Capacitor apps, an Apple Silicon Mac mini

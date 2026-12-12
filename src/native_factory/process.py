@@ -21,12 +21,17 @@ class ProcessRunner:
         env: Mapping[str, str] | None = None,
         shell: bool = False,
         capture: bool = False,
+        restricted: bool = False,
     ) -> str:
         printable = command if isinstance(command, str) else shlex.join(command)
         self.commands.append(f"cd {shlex.quote(str(cwd))} && {printable}")
         if self.dry_run:
             return ""
-        merged_env = os.environ.copy()
+        # Defence in depth only: a subprocess on the same host is not a sandbox.
+        allowed = {"PATH", "HOME", "USER", "LOGNAME", "TMPDIR", "TMP", "TEMP", "SYSTEMROOT",
+                   "COMSPEC", "PATHEXT", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "LANG", "CI"}
+        merged_env = ({key: value for key, value in os.environ.items() if key.upper() in allowed}
+                      if restricted else os.environ.copy())
         if env:
             merged_env.update(env)
         result = subprocess.run(
