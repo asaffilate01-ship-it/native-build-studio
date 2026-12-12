@@ -158,7 +158,7 @@ function BuildsPage() {
       />
 
       <AppPicker apps={apps} value={appId} onChange={(id) => { setAppId(id); setCommitSha(""); setReleaseSha(""); setTestedBuildNumber(""); setQaNotes(""); setConfirmation(""); setActionError(null); }} />
-      <p className="panel p-4 text-sm text-muted-foreground">Hosted builds require a private factory, approved source commit and operator-enabled trusted infrastructure. Production submission is separately disabled by default.</p>
+      <p className="panel p-4 text-sm text-muted-foreground">Hosted builds require a private factory, approved source commit and operator-enabled trusted infrastructure. Production submission is blocked until verified upload evidence and independent QA approval are bound to the exact build.</p>
 
       {actionError ? (
         <p className="panel border-destructive/40 p-4 text-sm text-destructive" role="alert">
@@ -224,8 +224,7 @@ function BuildsPage() {
           <div>
             <h2 className="text-lg font-semibold">Submit the exact tested build</h2>
             <p className="text-sm text-muted-foreground">
-              This promotes an existing TestFlight or Play Internal build. It never compiles a
-              different binary.
+              Production promotion is locked. This form cannot submit a build until independent store and QA evidence is supported.
             </p>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -283,10 +282,11 @@ function BuildsPage() {
           </Field>
           <button
             type="submit"
-            disabled={submitRelease.isPending}
+            disabled
+            aria-disabled="true"
             className="rounded-md bg-destructive px-4 py-2 text-sm font-semibold text-destructive-foreground disabled:opacity-60"
           >
-            {submitRelease.isPending ? "Submitting…" : "Queue protected store submission"}
+            Production submission locked
           </button>
         </form>
       ) : null}

@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { definitivelyRejected, parseBuildRequest, PRODUCTION_BLOCKED } from "./build-request";
 
 type Role = "owner" | "release_owner" | "product_owner" | "member";
 
@@ -40,6 +41,10 @@ async function requirePrivateFactory(promotion: boolean) {
   if (metadata.private !== true) throw new Error("Hosted builds require a private factory repository.");
 }
 
+class WorkflowDispatchError extends Error {
+  constructor(message: string, readonly rejected: boolean) { super(message); }
+}
+
 async function dispatchWorkflow(workflow: string, inputs: Record<string, string>) {
   const { token, repository, ref } = githubSettings();
   const response = await fetch(
@@ -53,10 +58,12 @@ async function dispatchWorkflow(workflow: string, inputs: Record<string, string>
         "X-GitHub-Api-Version": "2022-11-28",
       },
       body: JSON.stringify({ ref, inputs }),
+      redirect: "error",
+      signal: AbortSignal.timeout(15000),
     },
   );
   if (!response.ok) {
-    throw new Error(`GitHub workflow dispatch failed (${response.status}). Check the scoped connection and workflow.`);
+    throw new WorkflowDispatchError(`GitHub workflow dispatch returned HTTP ${response.status}. Check the scoped connection and workflow.`, definitivelyRejected(response.status));
   }
   return `https://github.com/${repository}/actions`;
 }
@@ -68,14 +75,7 @@ async function dispatchWorkflow(workflow: string, inputs: Record<string, string>
  */
 export const queueBuild = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((input: QueueBuildInput) => {
-    if (!input?.appId) throw new Error("An app must be selected.");
-    if (!["ios", "android", "all"].includes(input.platform)) throw new Error("Invalid platform.");
-    if (!input.sourceSha || !/^[0-9a-fA-F]{40}$/.test(input.sourceSha.trim())) {
-      throw new Error("Enter the full 40-character approved source commit SHA.");
-    }
-    return input;
-  })
+  .validator((input: QueueBuildInput) => parseBuildRequest(input))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
 
@@ -102,59 +102,54 @@ export const queueBuild = createServerFn({ method: "POST" })
 
     await requirePrivateFactory(false);
 
-    const { data: job, error } = await supabase
-      .from("native_build_jobs")
-      .insert({
-        app_id: app.id,
-        org_id: app.org_id,
-        platform: data.platform,
-        destination: "internal",
-        submit_to_internal: data.submitToInternal,
-        upload_metadata: data.uploadMetadata,
-        source_sha: data.sourceSha?.trim() || null,
-        status: "queued",
-        requested_by: userId,
-      })
-      .select("id")
-      .single();
+    // Service-only transaction re-checks membership, locks the application,
+    // and creates the request plus its audit event. Missing migration fails closed.
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: requests, error: requestError } = await supabaseAdmin.rpc("create_native_build_request", {
+      p_app_id: app.id,
+      p_actor_id: userId,
+      p_platform: data.platform,
+      p_source_sha: data.sourceSha,
+      p_submit: data.submitToInternal,
+      p_metadata: data.uploadMetadata,
+    });
+    const job = requests?.[0];
+    if (requestError || !job) {
+      if (requestError?.code === "55000") throw new Error("Another build for this app is active. Reconcile it before requesting a different build.");
+      throw new Error("Build request could not be recorded. Check the control-plane integrity migration and permissions.");
+    }
+    if (!job.created) {
+      return { jobId: job.job_id, runnerUrl: job.runner_url ?? "", reused: true };
+    }
 
-    if (error) throw new Error(error.message);
-
-    let runnerUrl = "";
+    let runnerUrl: string;
     try {
       runnerUrl = await dispatchWorkflow("build-app.yml", {
         app_slug: app.slug,
-        control_plane_job_id: job.id,
+        control_plane_job_id: job.job_id,
         platform: data.platform,
         submit: data.submitToInternal ? "true" : "false",
         metadata: data.uploadMetadata ? "true" : "false",
-        source_sha: data.sourceSha?.trim() ?? "",
+        source_sha: data.sourceSha,
       });
-      await supabase.from("native_build_jobs").update({ runner_url: runnerUrl }).eq("id", job.id);
     } catch (dispatchError) {
-      await supabase
-        .from("native_build_jobs")
-        .update({
-          status: "failed",
-          finished_at: new Date().toISOString(),
-          failure_summary:
-            dispatchError instanceof Error ? dispatchError.message : "Dispatch failed",
-        })
-        .eq("id", job.id);
-      throw dispatchError;
+      const rejected = dispatchError instanceof WorkflowDispatchError && dispatchError.rejected;
+      const failure = rejected
+        ? "GitHub rejected dispatch. Review connection settings."
+        : "Dispatch outcome uncertain. Reconcile GitHub before any new request.";
+      const { error: updateError } = await supabaseAdmin.from("native_build_jobs")
+        .update(rejected ? { status: "failed", finished_at: new Date().toISOString(), failure_summary: failure }
+          : { failure_summary: failure })
+        .eq("id", job.job_id).eq("app_id", app.id).eq("org_id", app.org_id).eq("status", "queued");
+      if (updateError) throw new Error("Dispatch could not be reconciled. Do not retry until an operator checks the recorded job.");
+      throw new Error(failure);
     }
-
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    await supabaseAdmin.from("audit_events").insert({
-      org_id: app.org_id,
-      actor_id: userId,
-      actor_email: (context.claims as { email?: string } | null)?.email ?? "",
-      action: "build.queued.internal",
-      target: `${app.slug} · ${data.platform}`,
-      detail: { job_id: job.id, upload_metadata: data.uploadMetadata, runner_url: runnerUrl },
-    });
-
-    return { jobId: job.id as string, runnerUrl };
+    // Do not overwrite a runner's authoritative status or exact run URL.
+    const { error: updateError } = await supabaseAdmin.from("native_build_jobs")
+      .update({ runner_url: runnerUrl })
+      .eq("id", job.job_id).eq("app_id", app.id).eq("org_id", app.org_id).eq("status", "queued").is("runner_url", null);
+    if (updateError) throw new Error("GitHub accepted dispatch, but the queue link could not be saved. Reconcile the existing request; do not retry.");
+    return { jobId: job.job_id, runnerUrl, reused: false };
   });
 
 type SubmitTestedBuildInput = {
@@ -207,62 +202,8 @@ export const submitTestedBuild = createServerFn({ method: "POST" })
       throw new Error(`Confirmation must be exactly: SUBMIT ${app.slug}`);
     }
 
-    await requirePrivateFactory(true);
-
-    const { data: approval, error: approvalError } = await supabase
-      .from("native_release_approvals")
-      .insert({
-        app_id: app.id,
-        org_id: app.org_id,
-        platform: data.platform,
-        tested_build_number: data.testedBuildNumber,
-        source_sha: data.sourceSha.trim(),
-        qa_notes: data.qaNotes.trim(),
-        confirmation: data.confirmation.trim(),
-        status: "approved",
-        approved_by: userId,
-      })
-      .select("id")
-      .single();
-    if (approvalError) throw new Error(approvalError.message);
-
-    let runnerUrl = "";
-    try {
-      runnerUrl = await dispatchWorkflow("promote-approved-build.yml", {
-        app_slug: app.slug,
-        approval_id: approval.id,
-        platform: data.platform,
-        tested_build_number: String(data.testedBuildNumber),
-        source_sha: data.sourceSha.trim(),
-        qa_notes: data.qaNotes.trim(),
-        confirmation: data.confirmation.trim(),
-      });
-      await supabase
-        .from("native_release_approvals")
-        .update({ workflow_dispatch_at: new Date().toISOString(), workflow_url: runnerUrl })
-        .eq("id", approval.id);
-    } catch (dispatchError) {
-      await supabase
-        .from("native_release_approvals")
-        .update({ status: "dispatch_failed" })
-        .eq("id", approval.id);
-      throw dispatchError;
-    }
-
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    await supabaseAdmin.from("audit_events").insert({
-      org_id: app.org_id,
-      actor_id: userId,
-      actor_email: (context.claims as { email?: string } | null)?.email ?? "",
-      action: "release.tested_build.submitted",
-      target: `${app.slug} · ${data.platform} · ${data.testedBuildNumber}`,
-      detail: {
-        approval_id: approval.id,
-        source_sha: data.sourceSha.trim(),
-        runner_url: runnerUrl,
-      },
-    });
-    return { approvalId: approval.id as string, runnerUrl };
+    // Never turn manually entered build numbers or QA notes into production authority.
+    throw new Error(PRODUCTION_BLOCKED);
   });
 
 type PlanDecisionInput = {
