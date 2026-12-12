@@ -37,3 +37,29 @@ test("every agent brief is role-aware, advisory and denies mutation and release"
     assert.doesNotMatch(brief, /never export|private repo/);
   }
 });
+
+
+import { parseDiscoveryRequest, discoverAllowedPage, verifyRepositoryMetadata } from "../src/lib/repository-discovery.ts";
+const org = "11111111-1111-4111-8111-111111111111";
+const otherOrg = "22222222-2222-4222-8222-222222222222";
+test("repository discovery is tenant scoped, canonical, paginated and bounded", () => {
+  const list = Array.from({length: 12}, (_, i) => "example/app-" + String(i).padStart(2, "0"));
+  const config = JSON.stringify({[org]: [...list, "https://github.com/Example/App-00.git"], [otherOrg]: ["private/other"]});
+  const input = parseDiscoveryRequest({orgId: org, search: "", page: 0});
+  const first = discoverAllowedPage(config, input);
+  assert.equal(first.total, 12);
+  assert.equal(first.repositories.length, 10);
+  assert.equal(discoverAllowedPage(config, {...input, page: 1}).repositories.length, 2);
+  assert.equal(discoverAllowedPage(config, {...input, search: "private"}).total, 0);
+  assert.throws(() => discoverAllowedPage(config, {...input, orgId: "missing"}));
+  assert.throws(() => discoverAllowedPage(JSON.stringify({[org]: ["https://user@github.com/a/b"]}), input));
+  assert.throws(() => parseDiscoveryRequest({orgId: org, search: "", page: -1}));
+});
+test("metadata does not trust redirects, mismatched identity or unverified state", () => {
+  const metadata = {full_name: "Example/App", default_branch: "main", private: true, archived: false, disabled: false, secret: "discard"};
+  const result = verifyRepositoryMetadata("example/app", metadata);
+  assert.deepEqual(result, {repository: "example/app", state: "verified", defaultBranch: "main", private: true});
+  assert.equal(verifyRepositoryMetadata("example/app", {...metadata, archived: true}).state, "archived");
+  assert.throws(() => verifyRepositoryMetadata("example/app", {...metadata, full_name: "other/app"}));
+  assert.throws(() => verifyRepositoryMetadata("example/app", {...metadata, private: "yes"}));
+});
