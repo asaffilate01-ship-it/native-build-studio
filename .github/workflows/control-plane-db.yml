@@ -1,0 +1,35 @@
+name: Control plane database tests
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  isolated-db:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.79.0
+      - name: Verify the committed forward migration
+        run: test -s supabase/migrations/20261212160434_control_plane_integrity.sql
+      - name: Start disposable local Supabase and run database tests
+        run: |
+          supabase start --help
+          supabase start
+          supabase test db --help
+          supabase test db
+      - name: Retain generated migration for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: control-plane-integrity-migration
+          path: supabase/migrations/*_control_plane_integrity.sql
+          if-no-files-found: error
+      - name: Stop disposable database
+        if: always()
+        run: supabase stop --no-backup

@@ -1243,9 +1243,7 @@ function PreflightPanel({
         ) : null}
         {run.isSuccess ? (
           <p className="mt-3 text-sm text-success" role="status">
-            Build queued. Follow the build runner for compilation and internal-testing delivery. For
-            Expo, a successful build confirms binaries; store submission is tracked separately in
-            EAS.
+            {run.data?.reused ? "Existing active request reused; no duplicate build dispatched." : "Build request recorded and accepted for dispatch."} Follow the queue for runner evidence. Internal delivery and store submission require separate verification.
           </p>
         ) : null}
         <button

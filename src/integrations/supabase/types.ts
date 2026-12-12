@@ -858,6 +858,10 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      create_native_build_request: {
+        Args: { p_app_id: string; p_actor_id: string; p_platform: string; p_source_sha: string; p_submit: boolean; p_metadata: boolean };
+        Returns: { job_id: string; created: boolean; runner_url: string | null }[];
+      };
       has_org_role: {
         Args: {
           _org: string;
