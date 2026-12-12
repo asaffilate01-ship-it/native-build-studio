@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrg, roleLabels } from "@/hooks/useOrg";
 import { cn } from "@/lib/utils";
+import { Home, Layers, Hammer, Sparkles, Menu } from "lucide-react";
 
 const navGroups = [
   { label: "Workspace", items: [
@@ -20,6 +21,13 @@ const navGroups = [
   { to: "/delivery", label: "Connections & delivery", hint: "Source inspection and mapping" },
   { to: "/audit", label: "Audit", hint: "Who did what, and when" },
   ] },
+] as const;
+
+const mobileItems = [
+  { to: "/launchpad", label: "Home", icon: Home },
+  { to: "/portfolio", label: "Apps", icon: Layers },
+  { to: "/builds", label: "Builds", icon: Hammer },
+  { to: "/planner", label: "AI", icon: Sparkles },
 ] as const;
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -160,9 +168,22 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </aside>
 
-      <main id="main" tabIndex={-1} className="min-w-0 px-4 py-6 sm:px-8 sm:py-10">
+      <main id="main" tabIndex={-1} className="min-w-0 px-4 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-8 sm:pt-10 lg:pb-10">
         <div className="mx-auto flex max-w-6xl flex-col gap-6">{children}</div>
       </main>
+      <nav aria-label="Mobile primary navigation" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-sidebar-border bg-sidebar pb-[env(safe-area-inset-bottom)] lg:hidden">
+        {mobileItems.map(({ to, label, icon: Icon }) => <Link key={to} to={to} onClick={() => setMenuOpen(false)}
+          className="flex min-h-16 flex-col items-center justify-center gap-1 px-1 py-2 text-xs font-medium text-muted-foreground focus-visible:outline-primary"
+          activeProps={{ className: "flex min-h-16 flex-col items-center justify-center gap-1 border-t-2 border-primary bg-sidebar-accent px-1 py-2 text-xs font-semibold text-sidebar-foreground" }}>
+          <Icon aria-hidden className="size-5" />{label}
+        </Link>)}
+        <button type="button" aria-expanded={menuOpen} aria-controls="primary-navigation" onClick={() => {
+          setMenuOpen((open) => !open);
+          menuButton.current?.focus();
+        }} className="flex min-h-16 flex-col items-center justify-center gap-1 px-1 py-2 text-xs font-medium text-muted-foreground focus-visible:outline-primary">
+          <Menu aria-hidden className="size-5" />More
+        </button>
+      </nav>
     </div>
   );
 }

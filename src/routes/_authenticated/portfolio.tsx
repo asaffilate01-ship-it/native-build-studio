@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrg, canEditApps } from "@/hooks/useOrg";
 import { useApps } from "@/hooks/useApps";
+import { RepositoryDiscovery } from "@/components/control-plane/RepositoryDiscovery";
 import {
   EmptyState,
   ErrorState,
@@ -201,8 +202,16 @@ function PortfolioPage() {
       </section>
       {buildsError || readinessError ? <p role="alert" className="panel p-4 text-sm text-destructive">Some engineering evidence could not be loaded. Missing evidence is not a successful build.</p> : null}
 
+      {canEditApps(role) && currentOrgId ? <RepositoryDiscovery key={currentOrgId} orgId={currentOrgId} onSelect={(repository, branch) => {
+        setForm((previous) => ({ ...previous, source_repo: repository, source_ref: branch }));
+        setFormError(null);
+        setShowForm(true);
+        window.requestAnimationFrame(() => document.getElementById("new-role-app")?.scrollIntoView({ block: "start" }));
+      }} /> : null}
+
       {showForm ? (
         <form
+          id="new-role-app"
           className="panel space-y-4 p-5"
           onSubmit={(event) => {
             event.preventDefault();
