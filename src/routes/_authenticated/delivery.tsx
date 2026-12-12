@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useApps } from "@/hooks/useApps";
+import { SourceInspector } from "@/components/control-plane/SourceInspector";
 import { canEditApps, useOrg } from "@/hooks/useOrg";
 import {
   EmptyState,
@@ -38,7 +39,7 @@ function DeliveryPage() {
   const [sourceRepo, setSourceRepo] = useState("");
   const [sourceRef, setSourceRef] = useState("main");
   const [selected, setSelected] = useState<string[]>([]);
-  const [autoUpload, setAutoUpload] = useState(true);
+  const [autoUpload, setAutoUpload] = useState(false);
   const [bridgeInstalled, setBridgeInstalled] = useState(false);
   const [appflowChannel, setAppflowChannel] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
@@ -95,10 +96,11 @@ function DeliveryPage() {
   return (
     <>
       <PageHeader
-        title="Update delivery"
-        description="Every push builds the web bundle first. Only a successful build dispatches native jobs, and each mapped role app receives its own runtime role, permanent ID and signed internal-test upload. Nothing here releases to production."
+        title="Connections & update delivery"
+        description="Inspect authorised GitHub source metadata and configure update mappings. A mapping does not establish a live connection or grant build approval."
       />
 
+      {canEditApps(role) ? <SourceInspector apps={apps} /> : null}
       {canEditApps(role) ? (
         <form
           className="panel space-y-4 p-5"
