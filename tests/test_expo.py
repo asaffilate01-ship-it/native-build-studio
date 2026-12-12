@@ -110,7 +110,11 @@ class ExpoTests(unittest.TestCase):
         with patch("native_factory.process.subprocess.run") as run:
             run.return_value.stdout = '{"ok":true}'
             self.assertEqual(runner.run(["example"], cwd=self.root, capture=True), '{"ok":true}')
-            self.assertNotIn('ok', str(runner.commands))
+            # Temporary paths can randomly contain "ok"; test the captured payload,
+            # not an arbitrary substring of the legitimate command path.
+            self.assertEqual(len(runner.commands), 1)
+            self.assertTrue(runner.commands[0].endswith(" && example"))
+            self.assertNotIn('{"ok":true}', runner.commands[0])
 
 
 if __name__ == "__main__":
