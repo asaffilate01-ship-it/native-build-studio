@@ -31,8 +31,6 @@ on:
         description: Supabase build job UUID; blank for direct/manual runs
         required: false
         type: string
-  repository_dispatch:
-    types: [lovable-app-updated]
 
 permissions:
   contents: read

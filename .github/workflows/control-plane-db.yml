@@ -1,10 +1,22 @@
 name: Control plane database tests
 on:
   pull_request:
+    paths-ignore:
+    - README.md
+    - docs/**/*.md
   push:
-    branches: [main]
+    branches:
+    - main
+    paths-ignore:
+    - README.md
+    - docs/**/*.md
+
 permissions:
   contents: read
+concurrency:
+  group: ci-control-plane-db-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   isolated-db:
     runs-on: ubuntu-latest
